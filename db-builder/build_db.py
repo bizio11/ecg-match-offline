@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the offline reference database for ECG-Match from real PhysioNet data.
 
-    python build_db.py                      # default: 100 records/class
+    python build_db.py                      # default: 300 records/class
     python build_db.py --max-per-class 200 --workers 8
     python build_db.py --ptbxl-dir D:/ptb-xl-1.0.3   # use a local PTB-XL copy
 
@@ -25,16 +25,19 @@ import numpy as np
 from tqdm import tqdm
 
 from ecgdb import SCHEMA_VERSION
+from ecgdb.atrial import ATRIAL_KEYS
 from ecgdb.classes import CLASSES, LEADS12, TEMPLATE_SOURCES
 from ecgdb.criteria import RULES
 from ecgdb.delineate import STAT_GLOBAL, STAT_LEAD
 from ecgdb.dsp import FS, POST, PRE, WIN, znorm
-from ecgdb.sources import BRUGADA, MITDB, PTBXL, PtbXl, brugada_contributions, mitdb_contributions
+from ecgdb.sources import (ARRH, BRUGADA, MITDB, PTBXL, ArrhythmiaDb, PtbXl, brugada_contributions,
+                           mitdb_contributions)
 
 log = logging.getLogger("ecgdb")
 HERE = Path(__file__).resolve().parent
 
 _PTB: PtbXl | None = None
+_ARR: ArrhythmiaDb | None = None
 
 
 def _init_worker(root: str) -> None:
@@ -45,6 +48,17 @@ def _init_worker(root: str) -> None:
 def _work(ecg_id: int):
     assert _PTB is not None
     return ecg_id, _PTB.process(ecg_id)
+
+
+def _init_arr(root: str) -> None:
+    global _ARR
+    _ARR = ArrhythmiaDb.__new__(ArrhythmiaDb)  # no index needed to process a record
+    _ARR.root = Path(root)
+
+
+def _work_arr(rec: str):
+    assert _ARR is not None
+    return rec, _ARR.process(rec)
 
 
 def pct(v: list[float]) -> list[float] | None:
@@ -73,7 +87,7 @@ def aggregate(contribs: list[dict]) -> dict:
             "z": np.round(znorm(med) * 1000).astype(int).tolist(),
         }
     stats = {}
-    for k in STAT_GLOBAL + ["p_present", "rr_pause", "sokolow", "cornell", "axis"]:
+    for k in STAT_GLOBAL + ["p_present", "rr_pause", "sokolow", "cornell", "axis"] + ATRIAL_KEYS:
         s = pct([c["glob"].get(k, float("nan")) for c in contribs])
         if s:
             stats[k] = s
@@ -100,12 +114,14 @@ def main() -> int:
     ap.add_argument("--out", default=str(HERE.parent / "app" / "public" / "data"))
     ap.add_argument("--cache", default=str(HERE / "cache"))
     ap.add_argument("--ptbxl-dir", default=None, help="existing local PTB-XL 1.0.3 folder")
-    ap.add_argument("--max-per-class", type=int, default=100)
+    ap.add_argument("--max-per-class", type=int, default=300)
     ap.add_argument("--min-likelihood", type=float, default=100.0)
     ap.add_argument("--strict-rhythm-likelihood", action="store_true",
                     help="also require likelihood>=min for rhythm statements (PTB-XL stores 0 for most)")
     ap.add_argument("--skip-mitdb", action="store_true")
     ap.add_argument("--skip-brugada", action="store_true")
+    ap.add_argument("--skip-arrhythmia", action="store_true",
+                    help="do not use the Chapman-Shaoxing/Ningbo ecg-arrhythmia database")
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -156,6 +172,29 @@ def main() -> int:
         except Exception as e:
             log.error("Brugada-HUCA unavailable (%s): Brugada classes stay criteria-only", e)
 
+    # ------------------------------------------ ecg-arrhythmia (rare classes)
+    # Fills each class that has an "arrh" mapping up to --max-per-class, after PTB-XL/MIT-BIH.
+    arrh_used = False
+    if not args.skip_arrhythmia:
+        arr = ArrhythmiaDb(cache / "ecg-arrhythmia")
+        sel_arr: dict[str, list[str]] = {}
+        for key, spec in TEMPLATE_SOURCES.items():
+            need = args.max_per_class - len(contribs[key])
+            if "arrh" in spec and need > 0:
+                sel_arr[key] = arr.select(spec["arrh"]["any"], spec["arrh"].get("exclude", ()), need)
+                log.info("ecg-arrhythmia %-10s %4d records (need %d)", key, len(sel_arr[key]), need)
+        recs = sorted({r for v in sel_arr.values() for r in v})
+        arr.download(recs)
+        res_arr: dict[str, dict | None] = {}
+        with ProcessPoolExecutor(max_workers=args.workers, initializer=_init_arr, initargs=(str(arr.root),)) as ex:
+            for rec, res in tqdm(ex.map(_work_arr, recs, chunksize=8), total=len(recs), desc=ARRH[0]):
+                res_arr[rec] = res
+        for key, lst in sel_arr.items():
+            for r in lst:
+                if res_arr.get(r):
+                    contribs[key].append({**res_arr[r], "source": ARRH[0], "record": r.rsplit("/", 1)[-1]})
+        arrh_used = bool(recs)
+
     # ------------------------------------------- per-record dump (validation)
     # Not shipped with the app: used by app/scripts/validate-db.ts to measure how well
     # the criteria and the hybrid engine rank the true class on the real records.
@@ -197,6 +236,8 @@ def main() -> int:
                       "url": f"https://physionet.org/content/mitdb/{MITDB[1]}/"},
             "brugada-huca": {"version": BRUGADA[1], "used": "BRUGADA" in templates,
                              "url": f"https://physionet.org/content/brugada-huca/{BRUGADA[1]}/"},
+            ARRH[0]: {"version": ARRH[1], "used": arrh_used, "license": "CC BY 4.0",
+                      "url": f"https://physionet.org/content/{ARRH[0]}/{ARRH[1]}/"},
         },
         "templates": templates,
         "classes": classes,

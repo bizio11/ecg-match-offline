@@ -1,23 +1,24 @@
 {
-  "version": "e7baadb5b97b",
+  "version": "98818421cf26",
   "schema": 1,
-  "built_at": "2026-11-28T23:40:20+00:00",
-  "bytes_gz": 317826,
-  "bytes_json": 906754,
+  "built_at": "2026-11-29T11:53:39+00:00",
+  "bytes_gz": 328563,
+  "bytes_json": 965381,
   "args": {
-    "max_per_class": 100,
+    "max_per_class": 300,
     "min_likelihood": 100.0,
     "strict_rhythm_likelihood": false,
     "skip_mitdb": false,
     "skip_brugada": false,
-    "workers": 8
+    "skip_arrhythmia": false,
+    "workers": 4
   },
   "coverage": {
     "NORM": {
       "template": "NORM",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 300
       },
       "leads": [
         "I",
@@ -37,9 +38,9 @@
     },
     "STACH": {
       "template": "STACH",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 300
       },
       "leads": [
         "I",
@@ -55,13 +56,13 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 4
+      "n_rules": 5
     },
     "SBRAD": {
       "template": "SBRAD",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 300
       },
       "leads": [
         "I",
@@ -77,7 +78,7 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 4
+      "n_rules": 6
     },
     "STEMI_ANT": {
       "template": "STEMI_ANT",
@@ -241,9 +242,10 @@
     },
     "LQT": {
       "template": "LQT",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 110,
+        "ecg-arrhythmia": 190
       },
       "leads": [
         "I",
@@ -259,13 +261,14 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 4
+      "n_rules": 6
     },
     "WPW": {
       "template": "WPW",
-      "n_records": 70,
+      "n_records": 143,
       "sources": {
-        "ptb-xl": 70
+        "ptb-xl": 70,
+        "ecg-arrhythmia": 73
       },
       "leads": [
         "I",
@@ -285,9 +288,9 @@
     },
     "LBBB": {
       "template": "LBBB",
-      "n_records": 104,
+      "n_records": 304,
       "sources": {
-        "ptb-xl": 100,
+        "ptb-xl": 300,
         "mitdb": 4
       },
       "leads": [
@@ -308,9 +311,9 @@
     },
     "RBBB": {
       "template": "RBBB",
-      "n_records": 106,
+      "n_records": 306,
       "sources": {
-        "ptb-xl": 100,
+        "ptb-xl": 300,
         "mitdb": 6
       },
       "leads": [
@@ -331,9 +334,9 @@
     },
     "LAFB": {
       "template": "LAFB",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 300
       },
       "leads": [
         "I",
@@ -353,9 +356,9 @@
     },
     "AVB1": {
       "template": "AVB1",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 300
       },
       "leads": [
         "I",
@@ -371,14 +374,15 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 3
+      "n_rules": 4
     },
     "AVB2": {
       "template": "AVB2",
-      "n_records": 15,
+      "n_records": 75,
       "sources": {
         "ptb-xl": 14,
-        "mitdb": 1
+        "mitdb": 1,
+        "ecg-arrhythmia": 60
       },
       "leads": [
         "I",
@@ -394,13 +398,14 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 4
+      "n_rules": 8
     },
     "AVB3": {
       "template": "AVB3",
-      "n_records": 15,
+      "n_records": 54,
       "sources": {
-        "ptb-xl": 15
+        "ptb-xl": 15,
+        "ecg-arrhythmia": 39
       },
       "leads": [
         "I",
@@ -416,13 +421,13 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 4
+      "n_rules": 5
     },
     "AFIB": {
       "template": "AFIB",
-      "n_records": 108,
+      "n_records": 308,
       "sources": {
-        "ptb-xl": 100,
+        "ptb-xl": 300,
         "mitdb": 8
       },
       "leads": [
@@ -443,10 +448,11 @@
     },
     "AFLT": {
       "template": "AFLT",
-      "n_records": 76,
+      "n_records": 300,
       "sources": {
         "ptb-xl": 73,
-        "mitdb": 3
+        "mitdb": 3,
+        "ecg-arrhythmia": 224
       },
       "leads": [
         "I",
@@ -462,14 +468,15 @@
         "aVL",
         "aVR"
       ],
-      "n_rules": 4
+      "n_rules": 6
     },
     "SVT": {
       "template": "SVT",
-      "n_records": 48,
+      "n_records": 300,
       "sources": {
         "ptb-xl": 42,
-        "mitdb": 6
+        "mitdb": 6,
+        "ecg-arrhythmia": 252
       },
       "leads": [
         "I",
@@ -527,9 +534,9 @@
     },
     "LVH": {
       "template": "LVH",
-      "n_records": 100,
+      "n_records": 300,
       "sources": {
-        "ptb-xl": 100
+        "ptb-xl": 300
       },
       "leads": [
         "I",

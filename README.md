@@ -12,6 +12,7 @@ ECG/
 │   ├── build_db.py        entry point
 │   ├── ecgdb/dsp.py       filtri, Pan-Tompkins, battito mediano   (= app/src/lib/dsp/*.ts)
 │   ├── ecgdb/delineate.py delineazione PR/QRS/QT/ST              (= app/src/lib/dsp/delineate.ts)
+│   ├── ecgdb/atrial.py    residuo atriale: onde F, treno P        (= app/src/lib/dsp/atrial.ts)
 │   ├── ecgdb/classes.py   classi diagnostiche ↔ codici SCP / annotazioni MIT-BIH / Brugada-HUCA
 │   ├── ecgdb/criteria.py  criteri clinici deterministici (DSL)
 │   ├── ecgdb/sources.py   download (wfdb) e lettura dei dataset
@@ -31,7 +32,7 @@ ECG/
 
 ## 1. Costruire il database (una sola volta, richiede internet)
 
-Requisiti: Python ≥ 3.10 (su Windows: `winget install Python.Python.3.12`). Il download da PhysioNet è di circa **0,5–1 GB** con le impostazioni predefinite (100 record per classe) e richiede 10–40 minuti.
+Requisiti: Python ≥ 3.10 (su Windows: `winget install Python.Python.3.12`). Il download da PhysioNet è di circa **1–1,5 GB** con le impostazioni predefinite (fino a 300 record per classe) e richiede 20–60 minuti; la prima volta legge anche i 45.152 header del database ecg-arrhythmia per costruirne l'indice delle diagnosi.
 
 **Windows (PowerShell)**
 ```powershell
@@ -56,10 +57,10 @@ Opzioni utili:
 
 | opzione | effetto |
 |---|---|
-| `--max-per-class 200` | più record per classe (template più stabili, download più grande) |
+| `--max-per-class 500` | più record per classe (predefinito 300; template più stabili, download più grande) |
 | `--ptbxl-dir D:\ptb-xl-1.0.3` | usa una copia locale di PTB-XL (zip ufficiale) invece di scaricare i singoli record |
 | `--strict-rhythm-likelihood` | richiede `likelihood==100` anche per le dichiarazioni di ritmo (vedi note) |
-| `--skip-mitdb`, `--skip-brugada` | esclude una sorgente |
+| `--skip-mitdb`, `--skip-brugada`, `--skip-arrhythmia` | esclude una sorgente |
 | `--workers 8` | processi paralleli per l'elaborazione |
 
 Il download è ripristinabile (i file già presenti in `db-builder/cache/` non vengono riscaricati) e il risultato è **deterministico**: stessi dati → stesso file, stesso hash di versione.
@@ -81,11 +82,13 @@ Output in `app/public/data/`:
 | TV, extrasistoli ventricolari | MIT-BIH ritmo `(VT`, battiti `V` | MIT-BIH ha 2 derivazioni (MLII≈II, V1/V2/V4/V5) |
 | QT lungo, WPW, IVS | PTB-XL `LNGQT`, `WPW`, `LVH` | |
 | Brugada tipo 1 / 2 | Brugada-HUCA 2.0.0 (`brugada>0`, `basal_pattern>0`) | dataset non sottotipizzato: tipo 1 vs 2 distinto dai criteri |
+| Rinforzo classi rare: flutter, TPSV, BAV 2°/3°, WPW, QT lungo | ecg-arrhythmia (Chapman-Shaoxing/Ningbo): codici SNOMED-CT `AF`(flutter), `SVT`,`AT`,`AVNRT`,`AVRT` / `2AVB`,`2AVB1`,`2AVB2` / `3AVB` / `WPW`,`VPE` / `QTIE` | usato **dopo** PTB-XL e MIT-BIH per arrivare a `--max-per-class`; diagnosi di un medico riviste da un secondo medico; esclusi i record con FA/flutter concomitanti (e BBS/BBDX per il QT lungo) |
 | Wellens A/B, De Winter, Sgarbossa/Smith, iperkaliemia, pericardite | **nessun dataset pubblico annotato** | classi **solo-criteri**: valutate con criteri clinici deterministici, mai con forme d'onda sintetiche |
 
 Note di trasparenza:
 - PTB-XL registra le dichiarazioni di **ritmo** con `likelihood = 0` per costruzione; per queste il filtro `likelihood == 100` non è applicabile (si applica a tutte le dichiarazioni diagnostiche e di forma). `--strict-rhythm-likelihood` lo forza comunque.
-- Alcune soglie sono adattate alla misura sul battito mediano filtrato 0,5–40 Hz e lo dichiarano nell'etichetta del criterio: Brugada J ≥ 1,5 mm (oltre al criterio di consenso ≥ 2 mm, come supporto), EAS con asse tra −30° e −90° come criterio necessario (−45° come supporto), WPW con PR corto **oppure** onda delta in ≥ 3 derivazioni. Ogni scelta è motivata nel codice (`ecgdb/criteria.py`) con la sensibilità/specificità misurata sui record reali.
+- Alcune soglie sono adattate alla misura sul battito mediano filtrato 0,5–40 Hz e lo dichiarano nell'etichetta del criterio: Brugada J ≥ 1,5 mm (oltre al criterio di consenso ≥ 2 mm, come supporto), EAS con asse tra −30° e −90° come criterio necessario (−45° come supporto), WPW con PR corto **oppure** onda delta in ≥ 3 derivazioni, QT lungo con QTc **Fridericia** ≥ 450 ♂ / 460 ♀ (Bazett ≥ 470/480 e ≥ 500 come criteri aggiuntivi; escluso con QRS ≥ 120 ms, FA/flutter o FC ≥ 110), flutter con indice di periodicità delle onde F ≥ 0,6, BAV 3° con aggancio P–QRS < 0,8 e ritmo ventricolare regolare, BAV 2° con aggancio P–QRS < 0,8 non da FA/flutter (escluso con FC ≥ 130).
+- Oltre a necessari, di supporto ed esclusioni esistono criteri **aggiuntivi** (es. QTc ≥ 500 ms): contano solo se presenti, così i marcatori di gravità non penalizzano i casi tipici. Ogni scelta è motivata nel codice (`ecgdb/criteria.py`) con la sensibilità/specificità misurata sui record reali.
 - "Sgarbossa/BSSS" è implementato come Sgarbossa originale + Smith-modified (ST/S ≤ −0,25).
 
 ---
@@ -139,7 +142,7 @@ Alternative: **Cloudflare Pages** (`npx wrangler pages deploy dist --project-nam
 4. Calibrazione: autocorrelazione delle proiezioni della maschera di griglia (passo 1 mm e 5 mm) + fallback a 2 tap; 25/50 mm/s, 5/10/20 mm/mV.
 5. Estrazione: programmazione dinamica (Viterbi) sulle corse di inchiostro di ogni colonna, con costo sui salti verticali → segue la traccia continua e ignora scritte e artefatti; picchi R/S preservati; ricampionamento a 250 Hz in mV.
 
-**Analisi (Web Worker, TypeScript puro)** – filtro 0,5–40 Hz a fase zero (preserva il tratto ST), Pan-Tompkins con soglie adattive/search-back/discriminazione onda T, SDNN/RMSSD, battito mediano allineato, delineazione (P, PR, QRS, J, ST a J+60/J+80, T, QT, QTc Bazett/Fridericia), analisi del residuo atriale (picco spettrale f-wave, frequenza P, P bloccate).
+**Analisi (Web Worker, TypeScript puro)** – filtro 0,5–40 Hz a fase zero (preserva il tratto ST), Pan-Tompkins con soglie adattive/search-back/discriminazione onda T, SDNN/RMSSD, battito mediano allineato, delineazione (P, PR, QRS, J, ST a J+60/J+80, T, QT, QTc Bazett/Fridericia), analisi del residuo atriale (QRS-T sottratto battito per battito): indice di periodicità delle onde F (autocorrelazione al ciclo atriale 160–350 ms meno quella a mezzo ciclo, sulle derivazioni II/III/aVF/V1), **aggancio P–QRS** (somiglianza battito per battito dei 300 ms prima del QRS: 0,9–1 in ritmo sinusale anche con PR lungo, < 0,8 se le P non sono legate al QRS), picco spettrale, frequenza P, P bloccate.
 
 **Confronto** – per ogni classe: morfologia (DTW con banda Sakoe-Chiba 10% su battiti Z-normalizzati + Pearson + frazione dentro l'inviluppo 25°–75°), criteri clinici a 3 valori (vero/falso/non valutabile se manca la derivazione) con criteri necessari ed esclusioni, e posizione dei parametri nella distribuzione reale della classe. Il punteggio finale mostra sempre il contributo di ciascuna componente e i parametri che lo determinano (es. *DTW 91% · ST J+60 V2 +0,24 mV · QRS 104 ms*).
 
@@ -149,13 +152,13 @@ Gli algoritmi di misura sono implementati **identici** in Python (`db-builder/ec
 
 - `app`: `npm test` – Pan-Tompkins (45–160 bpm, rumore, deriva, T alte), filtri vs scipy, DTW (identità, simmetria, banda, shift), immagine sintetica con griglia rossa/blu e ombre (calibrazione ±3%, correlazione traccia > 0,95, ampiezza R ±12%), omografia, delineazione (ST, QRS largo, PR lungo), logica delle regole e motore.
 - `db-builder`: `python -m pytest tests -q`.
-- **Parità Python ↔ TypeScript**: `python tests/make_parity_fixture.py` (in `db-builder`) rigenera `app/tests/fixtures/parity.json`; `npm test` verifica che filtri, picchi R, battito mediano e tutte le misure coincidano a 1e-6.
+- **Parità Python ↔ TypeScript**: `python tests/make_parity_fixture.py` (in `db-builder`) rigenera `app/tests/fixtures/parity.json`; `npm test` verifica che filtri, picchi R, battito mediano e tutte le misure (anche quelle atriali) coincidano a 1e-6.
 - **Validazione sui record reali** (opt-in): dopo `build_db.py` (che salva le misure per record in `db-builder/cache/validation_records.json.gz`, non distribuito con l'app):
   ```powershell
   cd app
   $env:VALIDATE='1'; npx vitest run tests/validation.test.ts
   ```
-  scrive `db-builder/validation_report.md`: per ogni classe top-1/3/5, sensibilità dei criteri necessari, accuratezza di ogni componente e confusioni. Risultato attuale (1.584 record): **top-1 48%, top-5 77%, gruppo clinico corretto in top-1 63%**. Buoni: normale 86%, BBS 88%, tachicardia sinusale 80%, BEV 85%, FA 66%, BBDX 66%. Deboli: flutter, BAV 2°/3° (le misure atriali esistono solo nell'app e qui non sono valutabili), IVS 9% (Sokolow/Cornell sul battito mediano filtrato risultano sotto soglia), STEMI laterale/posteriore (sedi sovrapposte), WPW 17% (top-5 59%). I record hanno contribuito ai template: la stima è leggermente ottimistica per la morfologia.
+  scrive `db-builder/validation_report.md`: per ogni classe top-1/3/5, sensibilità dei criteri necessari, accuratezza di ogni componente e confusioni. Risultato attuale (4.232 record): **top-1 49%, top-5 78%, gruppo clinico corretto in top-1 63%**. Buoni: BBS 89%, BEV 85%, normale 75%, tachicardia sinusale 68%, QT lungo 64%, BBDX 63%, bradicardia 61%, FA 54%. Medi: flutter 36%, TPSV 32% (spesso confuse con tachicardia sinusale/FA), BAV 3° 26% (top-5 46%), BAV 1° 48% (il PR sul battito mediano tende a essere sovrastimato, quindi BAV 1° compare spesso al primo posto per altri ritmi). Deboli: BAV 2° 9% (top-5 23%: nel blocco 2:1 e Mobitz II la P bloccata è anch'essa agganciata al QRS e non viene riconosciuta), IVS 8% (Sokolow/Cornell sul battito mediano filtrato risultano sotto soglia), STEMI laterale/posteriore (sedi sovrapposte), WPW 14% (top-5 55%). I record hanno contribuito ai template: la stima è leggermente ottimistica per la morfologia.
 
 I segnali sintetici esistono **solo nei test** per avere una verità nota; non entrano mai nel database.
 
@@ -167,6 +170,7 @@ Il database `app/public/data/ecg_db.json.gz` è un'**opera derivata** (template 
 |---|---|---|
 | PTB-XL 1.0.3 | CC BY 4.0 | Wagner P., Strodthoff N., Bousseljot R., Samek W., Schaeffter T. *PTB-XL, a large publicly available electrocardiography dataset* (v1.0.3), PhysioNet, 2022; Wagner et al., *Scientific Data* 2020 |
 | MIT-BIH Arrhythmia Database 1.0.0 | ODC-By 1.0 | Moody G., Mark R. *MIT-BIH Arrhythmia Database* (v1.0.0), PhysioNet, 2005, doi:10.13026/C2F305; Moody G.B., Mark R.G., *IEEE Eng Med Biol* 2001 |
+| ecg-arrhythmia 1.0.0 (Chapman-Shaoxing/Ningbo) | CC BY 4.0 | Zheng J., Guo H., Chu H. *A large scale 12-lead electrocardiogram database for arrhythmia study* (v1.0.0), PhysioNet, 2022, doi:10.13026/wgex-er52; Zheng J. et al., *Scientific Data* 2020, doi:10.1038/s41597-020-0386-x |
 | Brugada-HUCA 2.0.0 | CC BY-SA 4.0 | Costa Cortez N., Garcia Iglesias D. *Brugada-HUCA: 12-Lead ECG Recordings for the Study of Brugada Syndrome* (v2.0.0), PhysioNet, doi:10.13026/9gvk-m592 |
 
 Piattaforma: Goldberger A. et al., *PhysioBank, PhysioToolkit, and PhysioNet*, Circulation 2000, e la citazione PhysioNet aggiornata indicata sulle pagine dei dataset.

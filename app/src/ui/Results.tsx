@@ -37,7 +37,7 @@ function MatchCard({ m, rank, onOverlay }: { m: MatchResult; rank: number; onOve
           {m.rules.results.map((r) => (
             <div key={r.rule.id} className="flex gap-2">
               <span className={r.value === true ? (r.rule.kind === 'exclude' ? 'text-warn' : 'text-ok') : r.value === false ? 'text-mute' : 'text-mute/50'}>{r.value === true ? '✓' : r.value === false ? '✗' : '–'}</span>
-              <span className="flex-1">{r.rule.kind === 'gate' ? '[necessario] ' : r.rule.kind === 'exclude' ? '[esclusione] ' : ''}{r.rule.it}{r.value === null ? ' (non valutabile: derivazione mancante)' : ''}</span>
+              <span className="flex-1">{r.rule.kind === 'gate' ? '[necessario] ' : r.rule.kind === 'exclude' ? '[esclusione] ' : r.rule.kind === 'bonus' ? '[aggiuntivo] ' : ''}{r.rule.it}{r.value === null ? ' (non valutabile: derivazione mancante)' : ''}</span>
               <span className="text-mute">w{r.rule.w}</span>
             </div>
           ))}

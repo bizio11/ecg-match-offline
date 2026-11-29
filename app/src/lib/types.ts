@@ -7,7 +7,7 @@ export type Cond =
   | { f: string; op: '>=' | '<=' | '>' | '<' | 'between' | 'true' | 'false'; v?: number | [number, number]; vf?: number }
   | { all: Cond[] } | { any: Cond[] } | { atleast: number; of: Cond[] } | { not: Cond };
 
-export interface Rule { id: string; it: string; w: number; kind: 'support' | 'gate' | 'exclude'; c: Cond }
+export interface Rule { id: string; it: string; w: number; kind: 'support' | 'gate' | 'exclude' | 'bonus'; c: Cond }
 
 export interface LeadTemplate { n: number; med: number[]; p25: number[]; p75: number[]; z: number[] } // µV / z×1000
 /** [p10, p25, p50, p75, p90, n] */

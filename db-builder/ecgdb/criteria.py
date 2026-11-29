@@ -6,10 +6,11 @@ true / false / not-evaluable (feature missing, e.g. lead not acquired).
 Condition  := {"f": feature, "op": op, "v": value, "vf": value_for_female?}
             | {"all": [...]} | {"any": [...]} | {"atleast": n, "of": [...]} | {"not": cond}
 op         := ">=", "<=", ">", "<", "between" (v=[lo,hi]), "true", "false"
-Rule       := {"id", "it" (label), "w" (weight), "kind": support|gate|exclude, "c": condition}
+Rule       := {"id", "it" (label), "w" (weight), "kind": support|gate|exclude|bonus, "c": condition}
+              bonus = counts only when satisfied (severity/specificity markers that many true cases lack)
 
 Feature keys: global (hr, pr, qrs, qt, qtc_b, qtc_f, rr_cv, rr_irr, rr_pause,
-p_present, p_rate, pr_sd, p_drop, f_peak, f_conc, sokolow, cornell, axis,
+p_present, p_rate, pr_sd, p_drop, p_lock, f_peak, f_conc, f_ac, f_cl, sokolow, cornell, axis,
 ect_frac, ect_qrs) or per-lead "<feat>.<lead>" (j, st60, st80, stslope, r, s,
 q, t, tpos, tneg, tbiph, tw, p, prd, term, delta, qrsnet, stS, stT).
 Amplitudes mV (1 mm = 0.1 mV at 10 mm/mV), times ms.
@@ -58,6 +59,11 @@ def R(id_, it, c, w=1.0, kind="support"):
     return {"id": id_, "it": it, "w": w, "kind": kind, "c": c}
 
 
+# Atrial fibrillation (irregular without P) or flutter (periodic F waves): sinus-rhythm classes
+# measured on such a tracing are artefacts (PR measured to an f/F wave, "sinus" rate = ventricular rate)
+AF_OR_FLUTTER = ANY(ALL(C("rr_irr", ">=", 0.08), C("p_present", "false")), C("f_ac", ">=", 0.8))
+
+
 def ste(L):
     """ST elevation at J (or J+60) per 4th UDMI thresholds."""
     if L in ("V2", "V3"):
@@ -90,12 +96,15 @@ RULES: dict[str, list[dict]] = {
         R("p", "Onda P presente (origine sinusale)", C("p_present", "true"), 2),
         R("qrs", "QRS stretto < 120 ms", C("qrs", "<", 120)),
         R("lt", "FC < 160 bpm (oltre: considerare TPSV/flutter)", C("hr", "<", 160), 0.5),
+        R("afl", "Attività atriale da FA/flutter", AF_OR_FLUTTER, 1, "exclude"),
     ],
     "SBRAD": [
         R("hr", "FC < 60 bpm", C("hr", "<", 60), 3, "gate"),
         R("p", "Onda P presente", C("p_present", "true"), 2),
         R("pr", "PR ≤ 200 ms", C("pr", "<=", 200), 0.5),
         R("reg", "RR regolare", C("rr_cv", "<", 0.12), 0.5),
+        R("qtc", "QTc Fridericia nei limiti (< 450 ms ♂ / < 460 ♀)", C("qtc_f", "<", 450, 460), 1),
+        R("afl", "Attività atriale da FA/flutter", AF_OR_FLUTTER, 1, "exclude"),
     ],
     "STEMI_ANT": [
         R("ste", "Sopraslivellamento ST in ≥2 contigue V1-V4 (V2-V3 ≥2 mm ♂ / ≥1.5 mm ♀, altre ≥1 mm)",
@@ -175,10 +184,16 @@ RULES: dict[str, list[dict]] = {
         R("qrsn", "QRS < 120 ms", C("qrs", "<", 120), 0.5),
     ],
     "LQT": [
-        R("qtcb", "QTc Bazett ≥ 470 ms ♂ / ≥ 480 ms ♀", C("qtc_b", ">=", 470, 480), 3, "gate"),
-        R("qtcf", "QTc Fridericia ≥ 460 ms ♂ / ≥ 470 ms ♀", C("qtc_f", ">=", 460, 470), 2),
-        R("qtc500", "QTc ≥ 500 ms (alto rischio torsione di punta)", C("qtc_b", ">=", 500), 2),
-        R("qrsn", "QRS < 120 ms (QT non gonfiato da QRS largo)", C("qrs", "<", 120), 0.5),
+        # Fridericia: less rate-dependent than Bazett (on PTB-XL/Chapman LQT 76% vs 68% pass,
+        # sinus tachycardia 17% vs 33% false positives)
+        R("qtcf", "QTc Fridericia ≥ 450 ms ♂ / ≥ 460 ms ♀", C("qtc_f", ">=", 450, 460), 3, "gate"),
+        R("qtcb", "QTc Bazett ≥ 470 ms ♂ / ≥ 480 ms ♀", C("qtc_b", ">=", 470, 480), 2, "bonus"),
+        R("qtc500", "QTc ≥ 500 ms (alto rischio torsione di punta)", C("qtc_b", ">=", 500), 2, "bonus"),
+        # QTc is not interpretable when QRS is wide, in AF/flutter (T end hidden by f/F waves)
+        # or at high rates; on real records these were the main sources of false long-QT matches
+        R("wide", "QRS ≥ 120 ms (QT allungato dal QRS largo: valutare JT)", C("qrs", ">=", 120), 1, "exclude"),
+        R("afl", "FA/flutter (fine T mascherata dalle onde f/F)", AF_OR_FLUTTER, 1, "exclude"),
+        R("tachy", "FC ≥ 110 bpm (QTc poco affidabile)", C("hr", ">=", 110), 1, "exclude"),
     ],
     # PR is often not short on the median beat (P merges with the delta wave): the slow QRS
     # upstroke (delta index <= 0.2 in >= 3 leads: 57% of PTB-XL WPW vs 0-17% of other classes) also counts.
@@ -217,18 +232,30 @@ RULES: dict[str, list[dict]] = {
         R("pr", "PR > 200 ms", C("pr", ">", 200), 4, "gate"),
         R("p", "Ogni P condotta (nessuna P bloccata)", C("p_drop", "<", 0.05), 1),
         R("hr", "FC 40-100 bpm", C("hr", "between", [40, 100]), 0.5),
+        R("afl", "Attività atriale da FA/flutter (PR misurato su onde f/F)", AF_OR_FLUTTER, 1, "exclude"),
     ],
+    # p_lock = beat-to-beat similarity of the 300 ms before QRS onset: 0.9-1.0 in sinus rhythm
+    # (also with long PR), < 0.8 when P waves are not tied to the QRS. On real records:
+    # < 0.8 in 52% of 2nd and 70% of 3rd degree AV block vs 1-3% of NORM/SBRAD/STACH/AVB1.
     "AVB2": [
-        R("drop", "Onde P non condotte (≥1 P bloccata su intervalli RR lunghi)", C("p_drop", ">=", 0.05), 4, "gate"),
-        R("pause", "Pausa RR ≥ 1.6× l'RR mediano", C("rr_pause", ">=", 1.6), 2),
-        R("ratio", "Frequenza atriale > frequenza ventricolare", C("p_ratio", ">=", 1.2), 1),
+        R("drop", "Onde P non agganciate al QRS (aggancio P–QRS < 0.8), non da FA/flutter",
+          ALL(C("p_lock", "<", 0.8), NOT(AF_OR_FLUTTER)), 3, "gate"),
+        R("irr", "RR irregolare o pausa ≥ 1.5× (battiti non condotti)",
+          ANY(C("rr_irr", ">=", 0.08), C("rr_pause", ">=", 1.5)), 2),
+        R("p", "Onde P presenti", C("p_present", "true"), 1),
+        R("hr", "FC < 100 bpm", C("hr", "<", 100), 1),
+        R("pd", "P bloccate visibili nelle pause", C("p_drop", ">=", 0.05), 1, "bonus"),
+        R("pause", "Pausa RR ≥ 1.6× l'RR mediano", C("rr_pause", ">=", 1.6), 1, "bonus"),
         R("narrow", "QRS < 120 ms (Mobitz I più probabile)", C("qrs", "<", 120), 0.5),
+        R("tachy", "FC ≥ 130 bpm (più probabile tachicardia atriale/flutter)", C("hr", ">=", 130), 1, "exclude"),
     ],
     "AVB3": [
-        R("diss", "Dissociazione AV: PR molto variabile (DS ≥ 40 ms)", C("pr_sd", ">=", 40), 3, "gate"),
-        R("ratio", "Frequenza atriale > ventricolare (≥1.3×)", C("p_ratio", ">=", 1.3), 3),
-        R("hr", "FC ventricolare < 50 bpm", C("hr", "<", 50), 2),
-        R("reg", "Ritmo di scappamento regolare", C("rr_cv", "<", 0.10), 1),
+        R("diss", "Dissociazione AV: P non agganciate al QRS (aggancio < 0.8) con ritmo ventricolare regolare",
+          ALL(C("p_lock", "<", 0.8), C("rr_irr", "<", 0.08)), 3, "gate"),
+        R("hr", "FC ventricolare < 60 bpm (ritmo di scappamento)", C("hr", "<", 60), 2),
+        R("hr45", "FC ventricolare < 45 bpm", C("hr", "<", 45), 1, "bonus"),
+        R("prsd", "PR molto variabile (DS ≥ 40 ms)", C("pr_sd", ">=", 40), 2, "bonus"),
+        R("afl", "FA/flutter (attività atriale non organizzata in onde P)", AF_OR_FLUTTER, 1, "exclude"),
     ],
     "AFIB": [
         R("irr", "RR irregolarmente irregolare (ΔRR mediano ≥ 8%)", C("rr_irr", ">=", 0.08), 3, "gate"),
@@ -238,8 +265,13 @@ RULES: dict[str, list[dict]] = {
           ALL(C("f_peak", "between", [4, 9]), C("f_conc", "<", 0.35)), 1),
     ],
     "AFLT": [
-        R("fw", "Onde F: picco atriale 3.5-6 Hz (210-360/min) concentrato",
-          ALL(C("f_peak", "between", [3.5, 6]), C("f_conc", ">=", 0.35)), 3, "gate"),
+        # periodicity of the QRS-T-cancelled residual: c(cycle) - c(cycle/2), cycle 160-350 ms.
+        # >= 0.6 in 70% of real flutter vs 19-21% of AF/PSVT and <= 15% of the other rhythms
+        R("fac", "Onde F periodiche (ciclo atriale 160-350 ms): indice di periodicità ≥ 0.6",
+          C("f_ac", ">=", 0.6), 3, "gate"),
+        R("fac8", "Periodicità atriale marcata (indice ≥ 0.8)", C("f_ac", ">=", 0.8), 2, "bonus"),
+        R("fw", "Picco spettrale atriale 3.5-6 Hz concentrato",
+          ALL(C("f_peak", "between", [3.5, 6]), C("f_conc", ">=", 0.35)), 0.5, "bonus"),
         R("nop", "Assenza di P sinusali", C("p_present", "false"), 1),
         R("hr", "FC 130-160 bpm (conduzione 2:1) o regolare", ANY(C("hr", "between", [130, 160]), C("rr_cv", "<", 0.08)), 1),
         R("narrow", "QRS < 120 ms", C("qrs", "<", 120), 0.5),

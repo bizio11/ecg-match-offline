@@ -1,7 +1,7 @@
 // Atrial activity analysis on the QRS-T–cancelled residual (deterministic).
 //  * f-wave spectrum (AF / flutter): dominant frequency 3–10 Hz and its concentration
 //  * P-wave train (AV blocks): atrial rate, beat-to-beat PR variability, non-conducted P
-import { FS, mean, median, ms, std } from './filters';
+import { FS, mean, median, ms, pearson, std } from './filters';
 import type { LeadFeatures } from './delineate';
 import { PRE_EXT } from './filters';
 
@@ -113,4 +113,86 @@ export function atrialAnalysis(x: Float64Array, peaks: number[], ext: Float64Arr
   }
   if (intervals >= 2) out.p_drop = dropped / intervals;
   return out;
+}
+
+// Organised atrial activity (flutter waves): QRS-T cancelled with the median beat scaled per beat
+// (least squares, clipped to 0.6–1.4), then the normalised autocorrelation of the residual outside
+// the QRS windows. Index = max over the autocorrelation's local maxima at lags L of 160–350 ms
+// (atrial cycle 170–375/min) of c(L) − c(L/2): a periodic F wave correlates at one cycle and
+// anti-correlates at half a cycle. Lags within ±12% of the RR are skipped (residual T waves repeat
+// at the RR). Same algorithm as db-builder/ecgdb/atrial.py.
+export function flutterAc(x: Float64Array, peaks: number[], ext: Float64Array, f: LeadFeatures, rrMs: number, fs = FS): { ac: number; cl: number } | null {
+  const n = x.length;
+  const res = Float64Array.from(x);
+  const valid = new Uint8Array(n).fill(1);
+  const a0 = Math.max(0, f._on - ms(8, fs));
+  const a1 = Math.min(ext.length - 1, Math.round(Number.isFinite(f._t_end) ? f._t_end : f._off + ms(250, fs)) + ms(20, fs));
+  const tmpl = new Float64Array(ext.length);
+  const taper = ms(16, fs);
+  for (let i = a0; i <= a1; i++) {
+    let w = 1;
+    if (i - a0 < taper) w = (i - a0) / taper; else if (a1 - i < taper) w = (a1 - i) / taper;
+    tmpl[i] = (ext[i] - f._bl) * w;
+  }
+  for (const r of peaks) {
+    const k0 = r - PRE_EXT;
+    const i0 = Math.max(0, -k0), i1 = Math.min(tmpl.length, n - k0);
+    if (i1 > i0) {
+      let d = 0, xt = 0;
+      for (let i = i0; i < i1; i++) { d += tmpl[i] * tmpl[i]; xt += x[k0 + i] * tmpl[i]; }
+      const al = d > 0 ? Math.min(1.4, Math.max(0.6, xt / d)) : 1;
+      for (let i = i0; i < i1; i++) res[k0 + i] -= al * tmpl[i];
+    }
+    for (let k = Math.max(0, r - ms(60, fs)); k < Math.min(n, r + ms(80, fs) + 1); k++) valid[k] = 0;
+  }
+  const e = Math.min(n, ms(200, fs));
+  for (let k = 0; k < e; k++) { valid[k] = 0; valid[n - 1 - k] = 0; }
+  let nv = 0, m = 0;
+  for (let i = 0; i < n; i++) if (valid[i]) { nv++; m += res[i]; }
+  if (nv < fs) return null;
+  m /= nv;
+  const z = new Float64Array(n);
+  for (let i = 0; i < n; i++) z[i] = valid[i] ? res[i] - m : 0;
+  const lo = ms(160, fs), hi = ms(350, fs);
+  const c = new Map<number, number>();
+  for (let L = Math.max(1, Math.round(lo / 2)); L <= hi + 1; L++) {
+    let cnt = 0, ab = 0, aa = 0, bb = 0;
+    for (let i = 0; i + L < n; i++) {
+      if (!valid[i] || !valid[i + L]) continue;
+      cnt++; const a = z[i], b = z[i + L]; ab += a * b; aa += a * a; bb += b * b;
+    }
+    if (cnt < fs) continue;
+    const den = Math.sqrt(aa * bb);
+    c.set(L, den > 0 ? ab / den : 0);
+  }
+  let best = -Infinity, bestL = 0;
+  for (let L = lo; L <= hi; L++) {
+    if (rrMs > 0 && Math.abs((L * 1000) / fs - rrMs) < 0.12 * rrMs) continue;
+    const h = Math.round(L / 2);
+    const cl = c.get(L), cm = c.get(L - 1), cp = c.get(L + 1), ch = c.get(h);
+    if (cl === undefined || cm === undefined || cp === undefined || ch === undefined) continue;
+    if (cl < cm || cl < cp) continue; // only true periodicity peaks, not the edge of a slow trend
+    if (cl - ch > best) { best = cl - ch; bestL = L; }
+  }
+  return bestL === 0 ? null : { ac: best, cl: (bestL * 1000) / fs };
+}
+
+// P–QRS locking: median Pearson correlation between each beat's window of the 300 ms before QRS
+// onset (P wave + PR segment) and the same window of the median beat. In sinus rhythm (any PR) the
+// P wave repeats at a fixed distance from the QRS (0.9–1.0); with AV dissociation / non-conducted P
+// waves (2nd–3rd degree AV block) or fibrillation it does not. Beats whose window would reach into
+// the previous QRS are skipped. Same algorithm as db-builder/ecgdb/atrial.py.
+export function pLock(x: Float64Array, peaks: number[], ext: Float64Array, f: LeadFeatures, fs = FS): number | null {
+  const n = x.length;
+  const w0 = f._on - ms(300, fs), w1 = f._on - ms(20, fs);
+  if (w0 < 0) return null;
+  const mw = ext.subarray(w0, w1);
+  const cs: number[] = [];
+  for (let i = 0; i < peaks.length; i++) {
+    const r = peaks[i]; const k0 = r - PRE_EXT;
+    if (k0 + w0 < 0 || k0 + w1 > n) continue;
+    if (i > 0 && r - peaks[i - 1] < PRE_EXT - w0 + ms(60, fs)) continue;
+    cs.push(pearson(x.subarray(k0 + w0, k0 + w1), mw));
+  }
+  return cs.length < 3 ? null : median(cs);
 }

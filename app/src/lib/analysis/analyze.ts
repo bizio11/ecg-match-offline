@@ -3,7 +3,7 @@ import { FS, POST_EXT, PRE_EXT, ms, preprocess } from '../dsp/filters';
 import { panTompkins, rrStats, type RRStats } from '../dsp/panTompkins';
 import { medianBeat, templateWindow } from '../dsp/beats';
 import { delineate, globalFeatures, type LeadFeatures } from '../dsp/delineate';
-import { atrialAnalysis } from '../dsp/atrial';
+import { atrialAnalysis, flutterAc, pLock } from '../dsp/atrial';
 import type { FeatureMap, Lead } from '../types';
 import { PRE } from '../dsp/filters';
 
@@ -17,6 +17,7 @@ export interface LeadAnalysis {
   ectopic: number[];
   rr: RRStats | null;
   template: Float64Array | null; // stored window (189), mV, baseline 0
+  ext: Float64Array | null; // extended median beat (PRE_EXT + POST_EXT + 1)
   ectTemplate: Float64Array | null;
   feats: LeadFeatures | null;
   ectFeats: LeadFeatures | null;
@@ -36,7 +37,7 @@ function analyzeLead(inp: LeadInput): LeadAnalysis {
   const peaks = panTompkins(x, FS);
   const rr = rrStats(peaks, FS);
   const rrMs = rr?.rr_mean ?? 800;
-  const out: LeadAnalysis = { lead: inp.lead, x, peaks, kept: [], ectopic: [], rr, template: null, ectTemplate: null, feats: null, ectFeats: null, marks: null, pPeaks: [] };
+  const out: LeadAnalysis = { lead: inp.lead, x, peaks, kept: [], ectopic: [], rr, template: null, ext: null, ectTemplate: null, feats: null, ectFeats: null, marks: null, pPeaks: [] };
   // allow single beats for short strips (≥1 complete window)
   const mb = medianBeat(x, peaks, PRE_EXT, POST_EXT, 0.8);
   if (!mb) return out;
@@ -44,6 +45,7 @@ function analyzeLead(inp: LeadInput): LeadAnalysis {
   const f = delineate(mb.med, rrMs);
   if (!f) return out;
   out.feats = f;
+  out.ext = mb.med;
   out.template = templateWindow(mb.med, f._bl);
   const sh = PRE_EXT - PRE;
   out.marks = { on: f._on - sh, off: f._off - sh, tEnd: f._t_end - sh, pOn: f._p_on >= 0 ? f._p_on - sh : -1 };
@@ -61,6 +63,8 @@ function analyzeLead(inp: LeadInput): LeadAnalysis {
 }
 
 const RHYTHM_PREF: Lead[] = ['II', 'V1', 'I', 'aVF', 'III', 'V2', 'V5'];
+const FLUTTER_LEADS: Lead[] = ['II', 'III', 'aVF', 'V1'];
+const P_LEADS: Lead[] = ['II', 'III', 'aVF', 'V1', 'I'];
 
 export function analyzePatient(inputs: LeadInput[]): PatientAnalysis {
   const leads = inputs.map(analyzeLead);
@@ -90,6 +94,22 @@ export function analyzePatient(inputs: LeadInput[]): PatientAnalysis {
       }
     }
   }
+  // flutter periodicity and P–QRS locking: best over the leads where atrial waves are largest
+  // (same rule as db-builder/ecgdb/atrial.py)
+  let fl: { ac: number; cl: number } | null = null;
+  let pl: number | null = null;
+  for (const name of P_LEADS) {
+    const la = leads.find((l) => l.lead === name);
+    if (!la || !la.rr || !la.feats || !la.ext) continue;
+    if (FLUTTER_LEADS.includes(name)) {
+      const r = flutterAc(la.x, la.peaks, la.ext, la.feats, la.rr.rr_mean);
+      if (r && (!fl || r.ac > fl.ac)) fl = r;
+    }
+    const v = pLock(la.x, la.peaks, la.ext, la.feats);
+    if (v !== null && (pl === null || v > pl)) pl = v;
+  }
+  if (fl) { fm.f_ac = fl.ac; fm.f_cl = fl.cl; }
+  if (pl !== null) fm.p_lock = pl;
   // ectopic burden (over all leads with enough beats)
   const withBeats = leads.filter((l) => l.peaks.length >= 3);
   if (withBeats.length) {

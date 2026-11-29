@@ -6,6 +6,9 @@ Template sources
   likelihood == 100, see build_db.py --min-likelihood).
 * MIT-BIH Arrhythmia DB (rhythm annotations + beat annotations, 2 leads).
 * Brugada-HUCA (12-lead, `brugada == 1` and `basal_pattern == 1`).
+* ecg-arrhythmia (Chapman-Shaoxing / Ningbo, 12-lead, SNOMED-CT diagnoses
+  reviewed by two physicians): fills the rare classes up to --max-per-class
+  after PTB-XL and MIT-BIH.
 
 Classes whose pattern has NO public annotated dataset (Wellens, De Winter,
 Sgarbossa, hyperkalaemia, pericarditis) are emitted as criteria-only classes:
@@ -16,6 +19,16 @@ Nothing is ever synthesised.
 LEADS12 = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 
 ACUTE = ["Stadium I", "Stadium I-II"]
+
+# SNOMED-CT codes of the ecg-arrhythmia database (ConditionNames_SNOMED-CT.csv).
+# NB: 164909002 is used there for LBBB *and* left fascicular blocks -> only as exclusion.
+SCT = {
+    "AFIB": "164889003", "AFL": "164890007", "SVT": "426761007", "AT": "713422000",
+    "AVNRT": "233896004", "AVRT": "233897008", "2AVB": "195042002", "2AVB1": "54016002",
+    "2AVB2": "28189009", "3AVB": "27885002", "WPW": "74390002", "VPE": "195060002",
+    "QTIE": "111975006", "LBBB_OR_FASC": "164909002", "RBBB": "59118001",
+}
+_AF = [SCT["AFIB"], SCT["AFL"]]
 
 # template_key -> how to collect it
 TEMPLATE_SOURCES = {
@@ -33,15 +46,19 @@ TEMPLATE_SOURCES = {
     "RBBB":      {"ptbxl": ["CRBBB"], "exclude": ["PACE"], "mitdb_beats": ["R"]},
     "LAFB":      {"ptbxl": ["LAFB"], "exclude": ["PACE", "CLBBB"]},
     "AFIB":      {"ptbxl": ["AFIB"], "mitdb_rhythm": "(AFIB", "mitdb_rhythm_beats": ["N"]},
-    "AFLT":      {"ptbxl": ["AFLT"], "mitdb_rhythm": "(AFL", "mitdb_rhythm_beats": ["N"]},
+    "AFLT":      {"ptbxl": ["AFLT"], "mitdb_rhythm": "(AFL", "mitdb_rhythm_beats": ["N"],
+                  "arrh": {"any": [SCT["AFL"]], "exclude": [SCT["AFIB"]]}},
     "SVT":       {"ptbxl": ["PSVT", "SVTAC"], "mitdb_rhythm": "(SVTA",
-                  "mitdb_rhythm_beats": ["N", "A", "S", "a", "J", "j"]},
+                  "mitdb_rhythm_beats": ["N", "A", "S", "a", "J", "j"],
+                  "arrh": {"any": [SCT[k] for k in ("SVT", "AT", "AVNRT", "AVRT")], "exclude": _AF}},
     "VT":        {"mitdb_rhythm": "(VT", "mitdb_rhythm_beats": ["V"]},
     "AVB1":      {"ptbxl": ["1AVB"], "exclude": ["PACE"]},
-    "AVB2":      {"ptbxl": ["2AVB"], "mitdb_rhythm": "(BII", "mitdb_rhythm_beats": ["N"]},
-    "AVB3":      {"ptbxl": ["3AVB"]},
-    "LQT":       {"ptbxl": ["LNGQT"], "exclude": ["PACE"]},
-    "WPW":       {"ptbxl": ["WPW"]},
+    "AVB2":      {"ptbxl": ["2AVB"], "mitdb_rhythm": "(BII", "mitdb_rhythm_beats": ["N"],
+                  "arrh": {"any": [SCT[k] for k in ("2AVB", "2AVB1", "2AVB2")], "exclude": _AF + [SCT["3AVB"]]}},
+    "AVB3":      {"ptbxl": ["3AVB"], "arrh": {"any": [SCT["3AVB"]], "exclude": _AF}},
+    "LQT":       {"ptbxl": ["LNGQT"], "exclude": ["PACE"],
+                  "arrh": {"any": [SCT["QTIE"]], "exclude": _AF + [SCT["LBBB_OR_FASC"], SCT["RBBB"]]}},
+    "WPW":       {"ptbxl": ["WPW"], "arrh": {"any": [SCT["WPW"], SCT["VPE"]], "exclude": _AF}},
     "LVH":       {"ptbxl": ["LVH"], "exclude": ["PACE", "CLBBB"]},
     "PVC":       {"mitdb_beats": ["V"], "mitdb_exclude_rhythm": ["(VT", "(VFL"]},
     "BRUGADA":   {"brugada_huca": True},

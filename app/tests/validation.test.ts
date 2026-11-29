@@ -3,8 +3,8 @@
 //         public/data/ecg_db.json.gz
 // Output: db-builder/validation_report.md
 // Every record is matched against the database exactly as a patient would be (features + median
-// beats). Atrial-residual features (f_peak, p_drop, pr_sd, ect_frac…) are computed only in the app,
-// so rules using them are "not evaluable" here: the report is a conservative estimate for those classes.
+// beats). Atrial-residual features (f_ac, f_peak, p_drop, pr_sd…) are measured by db-builder exactly as
+// in the app (ecgdb/atrial.py, parity-tested); only the ectopic burden comes from the source annotations.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
@@ -65,8 +65,8 @@ describe.skipIf(!run)('validation on real records', () => {
       `Record: ${N} · top-1 ${pc(T1, N)} · top-5 ${pc(T5, N)} (classe corretta tra le prime 5) · gruppo clinico corretto in top-1 ${pc(G1, N)}.`, '',
       'Ogni record PhysioNet è passato al motore ibrido dell’app come se fosse un paziente (stesse misure, stessi battiti mediani).',
       'Limiti: (1) i record hanno contribuito ai template (≈1/100 della mediana: stima leggermente ottimistica per la morfologia);',
-      '(2) le misure del residuo atriale (picco f-wave, P bloccate, DS del PR, battiti ectopici) esistono solo nell’app,',
-      'quindi qui le regole che le usano sono “non valutabili” (stima prudente per FA, flutter, BAV 2°/3°, BEV);',
+      '(2) le misure del residuo atriale (periodicità e spettro delle onde F, P bloccate, DS del PR) sono calcolate come nell’app;',
+      'la quota di battiti ectopici (BEV) è invece presa dalle annotazioni della sorgente;',
       '(3) MIT-BIH ha 2 derivazioni: i criteri che richiedono derivazioni mancanti non sono valutabili;',
       '(4) STEMI = diagnosi di infarto PTB-XL in fase acuta (infarction_stadium “Stadium I”/“I-II”); le sedi si sovrappongono (ALMI, ILMI);', '(5) i record PTB-XL possono avere più diagnosi contemporanee (es. STEMI + BBDX): la classe “sbagliata” in top-1 può essere comunque presente.', '',
       '| Classe (template) | n | top-1 | top-3 | top-5 | stesso gruppo in top-1 | criteri necessari soddisfatti (valutabili) | top-1 per sola morfologia / regole / statistiche | confusa con (top-1) |',

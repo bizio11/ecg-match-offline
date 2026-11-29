@@ -1,4 +1,4 @@
-"""Loaders for the real PhysioNet datasets (PTB-XL, MIT-BIH, Brugada-HUCA).
+"""Loaders for the real PhysioNet datasets (PTB-XL, MIT-BIH, Brugada-HUCA, ecg-arrhythmia).
 
 Downloads go through `wfdb` (dl_files / dl_database); if that fails, the same
 files are fetched from the version-pinned PhysioNet URL. Already present files
@@ -7,6 +7,9 @@ are never downloaded twice, so the build is resumable.
 from __future__ import annotations
 
 import ast
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import urllib.request
 from pathlib import Path
@@ -14,8 +17,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import wfdb
+from tqdm import tqdm
 
 from .classes import LEADS12
+from .atrial import rhythm_atrial
 from .delineate import delineate, global_features
 from .dsp import FS, median_beat, ms, pan_tompkins, preprocess, refine_peaks, resample, rr_stats, template_window
 
@@ -76,7 +81,7 @@ def dl_database(db: tuple[str, str], root: Path, marker: str) -> None:
 
 # ----------------------------------------------------------- record process
 def process_record(leads: dict[str, np.ndarray], peaks=None, rr_ms_hint=None,
-                   min_corr: float = 0.8, min_beats: int = 2) -> dict | None:
+                   min_corr: float = 0.8, min_beats: int = 2, atrial: bool = True) -> dict | None:
     """leads: lead -> preprocessed 250 Hz signal (mV). Returns per-lead
     templates (stored window, baseline-corrected), delineation and global
     features, computed exactly like the app does for a patient."""
@@ -111,6 +116,8 @@ def process_record(leads: dict[str, np.ndarray], peaks=None, rr_ms_hint=None,
     if not templates:
         return None
     g = global_features(feats, rr)
+    if atrial:
+        g.update(rhythm_atrial(leads))
     return {"templates": templates, "feats": feats, "glob": g, "n_beats": int(max(nb.values()))}
 
 
@@ -243,7 +250,8 @@ def mitdb_contributions(root: Path, wanted: dict[str, dict]) -> dict[str, list[d
                 if len(pk) < 3 or not rr_parts:
                     continue
                 rr = np.concatenate(rr_parts) * 1000.0 / FS
-                res = process_record(leads, peaks=pk, rr_ms_hint=float(rr.mean()), min_corr=0.7, min_beats=3)
+                res = process_record(leads, peaks=pk, rr_ms_hint=float(rr.mean()), min_corr=0.7, min_beats=3,
+                                     atrial=False)  # 30-min record: mixed rhythms
                 if res:
                     m = float(rr.mean())
                     res["glob"].update({
@@ -261,7 +269,7 @@ def mitdb_contributions(root: Path, wanted: dict[str, dict]) -> dict[str, list[d
                 if len(pk) < 5:
                     continue
                 res = process_record(leads, peaks=pk[:600], rr_ms_hint=rec_rr.get("rr_mean", 800.0),
-                                     min_corr=0.7, min_beats=3)
+                                     min_corr=0.7, min_beats=3, atrial=False)
                 if res:
                     # global rhythm stats of an ectopic subset are meaningless
                     res["glob"] = {k: v for k, v in res["glob"].items() if k in ("qrs", "qt")}
@@ -299,3 +307,91 @@ def brugada_contributions(root: Path, max_n: int) -> list[dict]:
             res["source"], res["record"] = "brugada-huca", str(i)
             out.append(res)
     return out
+
+
+# ------------------------------------------------- Chapman-Shaoxing / Ningbo
+ARRH = ("ecg-arrhythmia", "1.0.0")
+_ARRH_URLS = ("https://physionet-open.s3.amazonaws.com/{db}/{ver}/{rel}",
+              "https://physionet.org/files/{db}/{ver}/{rel}")
+
+
+def _arrh_get(rel: str, dest: Path | None = None, tries: int = 3) -> bytes:
+    last: Exception | None = None
+    for t in range(tries):
+        for u in _ARRH_URLS:
+            try:
+                with urllib.request.urlopen(u.format(db=ARRH[0], ver=ARRH[1], rel=rel), timeout=60) as r:
+                    data = r.read()
+                if dest is not None:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = dest.with_suffix(dest.suffix + ".part")
+                    tmp.write_bytes(data)
+                    tmp.replace(dest)
+                return data
+            except Exception as e:  # pragma: no cover - network dependent
+                last = e
+        time.sleep(1 + 2 * t)
+    raise RuntimeError(f"{ARRH[0]}: cannot fetch {rel}: {last}")
+
+
+def _arrh_dx(rel: str) -> list[str] | None:
+    try:
+        txt = _arrh_get(rel).decode("utf-8", "replace")
+    except Exception:
+        return None
+    for line in txt.splitlines():
+        if line.startswith("#Dx:"):
+            return sorted({c.strip() for c in line[4:].split(",") if c.strip()})
+    return []
+
+
+class ArrhythmiaDb:
+    """PhysioNet "A large scale 12-lead electrocardiogram database for arrhythmia study"
+    (Chapman University, Shaoxing People's Hospital, Ningbo First Hospital), v1.0.0,
+    CC BY 4.0. 45,152 ECGs, 12 leads, 500 Hz, 10 s; diagnoses = SNOMED-CT codes in the
+    '#Dx:' header line, labelled by a physician and reviewed by a second one.
+
+    Only the headers are read to build a diagnosis index (cached in dx_index.json);
+    afterwards only the selected records are downloaded."""
+
+    def __init__(self, root: Path, workers: int = 32):
+        self.root = root
+        self.workers = workers
+        self.index = self._load_index()
+
+    def _load_index(self) -> dict[str, list[str]]:
+        p = self.root / "dx_index.json"
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
+        self.root.mkdir(parents=True, exist_ok=True)
+        sums = _arrh_get("SHA256SUMS.txt").decode()
+        heas = sorted(ln.split()[1] for ln in sums.splitlines() if ln.strip().endswith(".hea"))
+        log.info("%s: reading %d headers (diagnosis index, one-off)…", ARRH[0], len(heas))
+        with ThreadPoolExecutor(self.workers) as ex:
+            dx = list(tqdm(ex.map(_arrh_dx, heas), total=len(heas), desc="headers"))
+        failed = [h for h, d in zip(heas, dx) if d is None]
+        for h in failed:  # deterministic index: every header must be read
+            d = _arrh_dx(h)
+            if d is None:
+                raise RuntimeError(f"{ARRH[0]}: header {h} unavailable, retry later")
+            dx[heas.index(h)] = d
+        idx = {h[: -len(".hea")]: d for h, d in zip(heas, dx)}
+        p.write_text(json.dumps(idx, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+        return idx
+
+    def select(self, codes, exclude=(), max_n: int = 100) -> list[str]:
+        want, ex = {str(c) for c in codes}, {str(c) for c in exclude}
+        return [r for r in sorted(self.index) if want & set(self.index[r]) and not ex & set(self.index[r])][:max_n]
+
+    def download(self, recs: list[str]) -> None:
+        rels = [r + e for r in recs for e in (".hea", ".mat") if not (self.root / (r + e)).exists()]
+        if rels:
+            with ThreadPoolExecutor(min(16, self.workers)) as ex:
+                list(tqdm(ex.map(lambda rel: _arrh_get(rel, self.root / rel), rels), total=len(rels), desc=ARRH[0]))
+
+    def process(self, rec: str) -> dict | None:
+        try:
+            return process_record(_read_leads(self.root / rec))
+        except Exception as e:
+            log.warning("%s %s skipped: %s", ARRH[0], rec, e)
+            return None
