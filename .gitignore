@@ -1,0 +1,10 @@
+node_modules/
+app/dist/
+app/public/vendor/
+db-builder/cache/
+db-builder/**/__pycache__/
+db-builder/.venv/
+*.part
+*.log
+*.tsbuildinfo
+.claude/settings.local.json

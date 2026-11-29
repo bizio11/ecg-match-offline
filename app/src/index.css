@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0b0f14;
+  --color-panel: #131a22;
+  --color-panel2: #1b2430;
+  --color-line: #263241;
+  --color-ink: #e6edf3;
+  --color-mute: #8b98a8;
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-crit: #f87171;
+  --color-acc: #60a5fa;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+textarea, input { -webkit-user-select: text; user-select: text; }
+
+.safe-top { padding-top: env(safe-area-inset-top); }
+.safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
+.safe-x { padding-left: max(env(safe-area-inset-left), 12px); padding-right: max(env(safe-area-inset-right), 12px); }
+
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 min-h-12 text-base font-semibold active:scale-[0.98] transition select-none disabled:opacity-40; }
+@utility btn-primary { @apply btn bg-acc text-black; }
+@utility btn-ok { @apply btn bg-ok text-black; }
+@utility btn-ghost { @apply btn bg-panel2 text-ink border border-line; }
+@utility btn-big { @apply min-h-16 text-lg; }
+@utility card { @apply rounded-2xl bg-panel border border-line p-4; }
+@utility chip { @apply inline-flex items-center rounded-full px-3 py-1 text-sm bg-panel2 border border-line; }
+@utility label { @apply text-xs uppercase tracking-wide text-mute; }
+input[type=range] { width: 100%; accent-color: var(--color-acc); height: 32px; }
+select { @apply rounded-xl bg-panel2 border border-line px-3 min-h-11 text-ink; }
+canvas { touch-action: none; }

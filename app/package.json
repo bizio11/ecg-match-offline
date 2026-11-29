@@ -1,0 +1,38 @@
+{
+  "name": "ecg-match-offline",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/copy-vendor.mjs",
+    "dev": "vite --host",
+    "prebuild": "node scripts/copy-vendor.mjs && node scripts/gen-icons.mjs",
+    "build": "tsc -b && vite build && node scripts/check-precache.mjs",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "icons": "node scripts/gen-icons.mjs",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "fflate": "^0.8.3",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@4.68.9"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "fake-indexeddb": "^6.2.8",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,551 @@
+{
+  "version": "e7baadb5b97b",
+  "schema": 1,
+  "built_at": "2026-11-28T23:40:20+00:00",
+  "bytes_gz": 317826,
+  "bytes_json": 906754,
+  "args": {
+    "max_per_class": 100,
+    "min_likelihood": 100.0,
+    "strict_rhythm_likelihood": false,
+    "skip_mitdb": false,
+    "skip_brugada": false,
+    "workers": 8
+  },
+  "coverage": {
+    "NORM": {
+      "template": "NORM",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 7
+    },
+    "STACH": {
+      "template": "STACH",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "SBRAD": {
+      "template": "SBRAD",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "STEMI_ANT": {
+      "template": "STEMI_ANT",
+      "n_records": 99,
+      "sources": {
+        "ptb-xl": 99
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 5
+    },
+    "STEMI_INF": {
+      "template": "STEMI_INF",
+      "n_records": 65,
+      "sources": {
+        "ptb-xl": 65
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "STEMI_LAT": {
+      "template": "STEMI_LAT",
+      "n_records": 46,
+      "sources": {
+        "ptb-xl": 46
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "STEMI_POST": {
+      "template": "STEMI_POST",
+      "n_records": 63,
+      "sources": {
+        "ptb-xl": 63
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 6
+    },
+    "WELLENS_A": {
+      "template": null,
+      "n_records": 0,
+      "sources": {},
+      "leads": [],
+      "n_rules": 4
+    },
+    "WELLENS_B": {
+      "template": null,
+      "n_records": 0,
+      "sources": {},
+      "leads": [],
+      "n_rules": 5
+    },
+    "DE_WINTER": {
+      "template": null,
+      "n_records": 0,
+      "sources": {},
+      "leads": [],
+      "n_rules": 4
+    },
+    "SGARBOSSA": {
+      "template": null,
+      "n_records": 0,
+      "sources": {},
+      "leads": [],
+      "n_rules": 5
+    },
+    "BRUGADA_1": {
+      "template": "BRUGADA",
+      "n_records": 34,
+      "sources": {
+        "brugada-huca": 34
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "BRUGADA_2": {
+      "template": "BRUGADA",
+      "n_records": 34,
+      "sources": {
+        "brugada-huca": 34
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "LQT": {
+      "template": "LQT",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "WPW": {
+      "template": "WPW",
+      "n_records": 70,
+      "sources": {
+        "ptb-xl": 70
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 5
+    },
+    "LBBB": {
+      "template": "LBBB",
+      "n_records": 104,
+      "sources": {
+        "ptb-xl": 100,
+        "mitdb": 4
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 6
+    },
+    "RBBB": {
+      "template": "RBBB",
+      "n_records": 106,
+      "sources": {
+        "ptb-xl": 100,
+        "mitdb": 6
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "LAFB": {
+      "template": "LAFB",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 5
+    },
+    "AVB1": {
+      "template": "AVB1",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 3
+    },
+    "AVB2": {
+      "template": "AVB2",
+      "n_records": 15,
+      "sources": {
+        "ptb-xl": 14,
+        "mitdb": 1
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "AVB3": {
+      "template": "AVB3",
+      "n_records": 15,
+      "sources": {
+        "ptb-xl": 15
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "AFIB": {
+      "template": "AFIB",
+      "n_records": 108,
+      "sources": {
+        "ptb-xl": 100,
+        "mitdb": 8
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "AFLT": {
+      "template": "AFLT",
+      "n_records": 76,
+      "sources": {
+        "ptb-xl": 73,
+        "mitdb": 3
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "SVT": {
+      "template": "SVT",
+      "n_records": 48,
+      "sources": {
+        "ptb-xl": 42,
+        "mitdb": 6
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    },
+    "VT": {
+      "template": "VT",
+      "n_records": 8,
+      "sources": {
+        "mitdb": 8
+      },
+      "leads": [
+        "II",
+        "V1"
+      ],
+      "n_rules": 5
+    },
+    "PVC": {
+      "template": "PVC",
+      "n_records": 27,
+      "sources": {
+        "mitdb": 27
+      },
+      "leads": [
+        "II",
+        "V1"
+      ],
+      "n_rules": 2
+    },
+    "HYPERK": {
+      "template": null,
+      "n_records": 0,
+      "sources": {},
+      "leads": [],
+      "n_rules": 7
+    },
+    "PERICARD": {
+      "template": null,
+      "n_records": 0,
+      "sources": {},
+      "leads": [],
+      "n_rules": 6
+    },
+    "LVH": {
+      "template": "LVH",
+      "n_records": 100,
+      "sources": {
+        "ptb-xl": 100
+      },
+      "leads": [
+        "I",
+        "II",
+        "III",
+        "V1",
+        "V2",
+        "V3",
+        "V4",
+        "V5",
+        "V6",
+        "aVF",
+        "aVL",
+        "aVR"
+      ],
+      "n_rules": 4
+    }
+  }
+}
