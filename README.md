@@ -172,3 +172,8 @@ Il database `app/public/data/ecg_db.json.gz` è un'**opera derivata** (template 
 Piattaforma: Goldberger A. et al., *PhysioBank, PhysioToolkit, and PhysioNet*, Circulation 2000, e la citazione PhysioNet aggiornata indicata sulle pagine dei dataset.
 
 I dati grezzi non sono inclusi nel repository: `build_db.py` li scarica da PhysioNet.
+
+## 7. Licenza
+
+- **Codice** (app, pipeline Python, script, test): licenza **MIT**, vedi [LICENSE](LICENSE). Copyright (c) 2026 bizio11. Il software è fornito "così com'è", senza garanzie di alcun tipo.
+- **Database** `app/public/data/ecg_db.json.gz`: **CC BY-SA 4.0**, perché derivato dai dataset PhysioNet elencati sopra.
