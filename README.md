@@ -4,6 +4,8 @@ PWA **100% offline** per iPhone/iPad che confronta in modo **deterministico** (z
 
 > ⚠️ Strumento di supporto personale. Non è un dispositivo medico e non sostituisce il giudizio clinico.
 
+**App:** https://bizio11.github.io/ecg-match-offline/ (aprire in Safari → Condividi → *Aggiungi alla schermata Home*).
+
 ```
 ECG/
 ├── db-builder/            Fase 1 – pipeline Python (PhysioNet → ecg_db.json.gz)
@@ -112,25 +114,15 @@ Nessuna dipendenza esterna a runtime: OpenCV.js (`public/vendor/opencv.js`, copi
 
 ## 3. Pubblicazione HTTPS e installazione su iPhone/iPad
 
-Safari iOS abilita **fotocamera** e **Service Worker** solo su HTTPS. Pubblicare la cartella `app/dist` (la build usa percorsi relativi: funziona anche in una sottocartella).
+Safari iOS abilita **fotocamera** e **Service Worker** solo su HTTPS.
 
-**Cloudflare Pages** (privato con Cloudflare Access, gratuito)
+**GitHub Pages (configurazione attuale, gratuita)** – il workflow `.github/workflows/pages.yml` a ogni push su `main` installa le dipendenze, esegue i test, compila e pubblica `app/dist` su https://bizio11.github.io/ecg-match-offline/. La build usa percorsi relativi, quindi funziona nella sottocartella del repository. Per aggiornare l'app basta:
 ```powershell
-cd app
-npx wrangler pages deploy dist --project-name ecg-match
+git push
 ```
+Il sito è pubblico: contiene solo il codice e il database derivato da dati PhysioNet pubblici. I tracciati acquisiti e l'archivio dei casi restano **solo sul dispositivo** (IndexedDB) e non vengono mai inviati.
 
-**Tailscale** (solo sui tuoi dispositivi, certificato HTTPS automatico; abilitare MagicDNS e HTTPS certificates nella console)
-```powershell
-cd app
-npm run preview
-```
-```powershell
-tailscale serve --bg 4173
-```
-Poi aprire `https://<nome-pc>.<tailnet>.ts.net` dall'iPhone collegato alla stessa tailnet.
-
-**GitHub Pages**: pubblicare `app/dist` con un'azione Pages. Nota: Pages da repository *privato* richiede un piano GitHub a pagamento, e il sito pubblicato è comunque pubblico.
+Alternative: **Cloudflare Pages** (`npx wrangler pages deploy dist --project-name <nome>`; l'accesso riservato con Cloudflare Access richiede l'attivazione di Zero Trust) oppure **Tailscale** (`npm run preview`, poi `tailscale serve --bg 4173`) per usarla solo sui propri dispositivi.
 
 **Installazione**: aprire l'URL in **Safari** → *Condividi* → **Aggiungi alla schermata Home**. Al primo avvio l'app decomprime il database in IndexedDB e chiede l'archiviazione persistente; da quel momento funziona in modalità aereo.
 
@@ -166,3 +158,17 @@ Gli algoritmi di misura sono implementati **identici** in Python (`db-builder/ec
   scrive `db-builder/validation_report.md`: per ogni classe top-1/3/5, sensibilità dei criteri necessari, accuratezza di ogni componente e confusioni. Risultato attuale (1.584 record): **top-1 48%, top-5 77%, gruppo clinico corretto in top-1 63%**. Buoni: normale 86%, BBS 88%, tachicardia sinusale 80%, BEV 85%, FA 66%, BBDX 66%. Deboli: flutter, BAV 2°/3° (le misure atriali esistono solo nell'app e qui non sono valutabili), IVS 9% (Sokolow/Cornell sul battito mediano filtrato risultano sotto soglia), STEMI laterale/posteriore (sedi sovrapposte), WPW 17% (top-5 59%). I record hanno contribuito ai template: la stima è leggermente ottimistica per la morfologia.
 
 I segnali sintetici esistono **solo nei test** per avere una verità nota; non entrano mai nel database.
+
+## 6. Dati, licenze e citazioni
+
+Il database `app/public/data/ecg_db.json.gz` è un'**opera derivata** (template mediani, percentili e statistiche) dai seguenti dataset PhysioNet. Poiché include dati derivati da Brugada-HUCA (CC BY-SA 4.0), il database è distribuito con licenza **CC BY-SA 4.0** (https://creativecommons.org/licenses/by-sa/4.0/).
+
+| Dataset | Licenza | Citazione |
+|---|---|---|
+| PTB-XL 1.0.3 | CC BY 4.0 | Wagner P., Strodthoff N., Bousseljot R., Samek W., Schaeffter T. *PTB-XL, a large publicly available electrocardiography dataset* (v1.0.3), PhysioNet, 2022; Wagner et al., *Scientific Data* 2020 |
+| MIT-BIH Arrhythmia Database 1.0.0 | ODC-By 1.0 | Moody G., Mark R. *MIT-BIH Arrhythmia Database* (v1.0.0), PhysioNet, 2005, doi:10.13026/C2F305; Moody G.B., Mark R.G., *IEEE Eng Med Biol* 2001 |
+| Brugada-HUCA 2.0.0 | CC BY-SA 4.0 | Costa Cortez N., Garcia Iglesias D. *Brugada-HUCA: 12-Lead ECG Recordings for the Study of Brugada Syndrome* (v2.0.0), PhysioNet, doi:10.13026/9gvk-m592 |
+
+Piattaforma: Goldberger A. et al., *PhysioBank, PhysioToolkit, and PhysioNet*, Circulation 2000, e la citazione PhysioNet aggiornata indicata sulle pagine dei dataset.
+
+I dati grezzi non sono inclusi nel repository: `build_db.py` li scarica da PhysioNet.
